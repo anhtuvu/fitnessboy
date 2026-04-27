@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Gym Pro Tracker</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .warning-blink { animation: blink 1s infinite; }
+        @keyframes blink { 0% { opacity: 1; } 50% { opacity: 0.5; } 100% { opacity: 1; } }
+        .tab-active { border-bottom: 3px solid #2563eb; color: #2563eb; }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen pb-24 font-sans">
+
+    <div id="missed-warning" class="hidden bg-red-600 text-white p-3 text-center text-sm font-bold warning-blink">
+        ⚠️ CẢNH BÁO: BẠN ĐÃ BỎ LỠ BUỔI TẬP HÔM QUA! ĐỨNG DẬY TẬP NGAY!
+    </div>
+
+    <div class="bg-white p-6 shadow-sm">
+        <div class="flex justify-between items-center mb-4">
+            <h1 class="text-xl font-extrabold text-slate-800 italic">SUMMER SHRED 2026</h1>
+            <span id="streak-count" class="bg-orange-100 text-orange-600 px-3 py-1 rounded-full text-xs font-bold">🔥 0 ngày liên tiếp</span>
+        </div>
+        
+        <div class="flex justify-between gap-1 mb-4" id="weekly-dots">
+            </div>
+    </div>
+
+    <div class="flex bg-white border-b border-gray-100">
+        <button onclick="switchTab('today')" id="tab-today" class="flex-1 py-3 font-bold text-sm tab-active">HÔM NAY</button>
+        <button onclick="switchTab('schedule')" id="tab-schedule" class="flex-1 py-3 font-bold text-sm text-gray-400">LỊCH TUẦN</button>
+        <button onclick="switchTab('history')" id="tab-history" class="flex-1 py-3 font-bold text-sm text-gray-400">NHẬT KÝ</button>
+    </div>
+
+    <div id="content-today" class="p-4">
+        <div class="bg-white rounded-2xl p-5 shadow-sm mb-4 border border-blue-50">
+            <h2 class="font-black text-blue-600 text-xl" id="today-title">Loading...</h2>
+            <p class="text-xs text-gray-400 mb-4 font-bold">CARDIO 30P CUỐI BUỔI LÀ BẮT BUỘC</p>
+            <div id="exercise-list" class="space-y-3"></div>
+        </div>
+        
+        <div class="bg-blue-900 text-white rounded-2xl p-5 shadow-lg">
+            <p class="text-xs font-bold opacity-70">CÂN NẶNG MỤC TIÊU: 72KG</p>
+            <div class="flex items-end gap-2 mt-1">
+                <input type="number" id="weight-input" step="0.1" class="bg-transparent text-3xl font-black w-24 outline-none border-b-2 border-blue-400">
+                <span class="font-bold mb-1">KG</span>
+            </div>
+        </div>
+    </div>
+
+    <div id="content-schedule" class="p-4 hidden space-y-3">
+        </div>
+
+    <div id="content-history" class="p-4 hidden space-y-3">
+        <div id="history-container"></div>
+    </div>
+
+    <div class="fixed bottom-0 left-0 right-0 p-4 bg-white/90 backdrop-blur-md border-t flex gap-3">
+        <button onclick="openNoteModal()" class="flex-1 bg-blue-600 text-white font-black py-4 rounded-2xl shadow-xl active:scale-95 transition-all">
+            HOÀN THÀNH BUỔI TẬP
+        </button>
+    </div>
+
+    <div id="modal" class="fixed inset-0 bg-black/70 z-50 hidden flex items-center justify-center p-6">
+        <div class="bg-white w-full rounded-3xl p-6">
+            <h3 class="font-black text-xl mb-4">Ghi chú hôm nay</h3>
+            <textarea id="session-note" rows="4" class="w-full bg-gray-100 rounded-xl p-4 outline-none mb-4" placeholder="Hôm nay thấy sao? Mệt không? Tạ có nặng không?"></textarea>
+            <div class="flex gap-2">
+                <button onclick="closeModal()" class="flex-1 py-3 font-bold text-gray-400">Hủy</button>
+                <button onclick="saveSession()" class="flex-[2] bg-blue-600 text-white py-3 rounded-xl font-bold">LƯU KẾT QUẢ</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const workouts = [
+            { id: 0, day: "Chủ Nhật", name: "NGHỈ NGƠI", ex: ["Phục hồi hoàn toàn"] },
+            { id: 1, day: "Thứ Hai", name: "PUSH (Đẩy)", ex: ["Bench Press 4x10", "Overhead Press 3x12", "Dips 3x Max", "Lateral Raise 3x15"] },
+            { id: 2, day: "Thứ Ba", name: "PULL (Kéo)", ex: ["Pull-up/Lat Pulldown 4x10", "Seated Row 3x12", "Bicep Curl 3x12", "Facepull 3x15"] },
+            { id: 3, day: "Thứ Tư", name: "LEGS (Chân)", ex: ["Squat 4x10", "Lunge 3x12", "Leg Curl 3x15", "Calf Raise 3x20"] },
+            { id: 4, day: "Thứ Năm", name: "ACTIVE REST", ex: ["Đi bộ dốc 45 phút", "Plank 3 x 1 phút"] },
+            { id: 5, day: "Thứ Sáu", name: "UPPER BODY", ex: ["Incline Dumbbell Press 4x10", "T-Bar Row 3x12", "Shoulder Press 3x10", "Triceps Pushdown"] },
+            { id: 6, day: "Thứ Bảy", name: "LOWER BODY", ex: ["Deadlift 4x8", "Leg Press 3x12", "Leg Extension 3x15", "Hanging Leg Raise"] }
+        ];
+
+        function init() {
+            const today = new Date().getDay();
+            const currentW = localStorage.getItem('curW') || 80;
+            document.getElementById('weight-input').value = currentW;
+            
+            // Render Today
+            document.getElementById('today-title').innerText = workouts[today].name;
+            document.getElementById('exercise-list').innerHTML = workouts[today].ex.map(e => `
+                <div class="flex items-center gap-3 p-3 bg-slate-50 rounded-xl border border-gray-100">
+                    <input type="checkbox" class="w-6 h-6 rounded-full border-2 border-blue-200 text-blue-600 focus:ring-0">
+                    <span class="font-bold text-slate-700">${e}</span>
+                </div>
+            `).join('');
+
+            // Render Schedule Tab
+            document.getElementById('content-schedule').innerHTML = workouts.map(w => `
+                <div class="bg-white p-4 rounded-xl shadow-sm ${w.id === today ? 'border-2 border-blue-500' : ''}">
+                    <div class="flex justify-between font-black text-sm">
+                        <span>${w.day}</span>
+                        <span class="text-blue-600">${w.name}</span>
+                    </div>
+                </div>
+            `).join('');
+
+            checkMissing();
+            renderHistory();
+            renderWeeklyDots();
+        }
+
+        function checkMissing() {
+            const history = JSON.parse(localStorage.getItem('gymHistory') || '[]');
+            if (history.length > 0) {
+                const lastDate = new Date(history[0].timestamp);
+                const diffDays = Math.floor((new Date() - lastDate) / (1000 * 60 * 60 * 24));
+                if (diffDays >= 1 && new Date().getDay() !== 0 && new Date().getDay() !== 4) {
+                    document.getElementById('miss-warning').classList.remove('hidden');
+                }
+            }
+        }
+
+        function switchTab(tab) {
+            ['today', 'schedule', 'history'].forEach(t => {
+                document.getElementById(`content-${t}`).classList.add('hidden');
+                document.getElementById(`tab-${t}`).classList.remove('tab-active', 'text-gray-400');
+                if (t !== tab) document.getElementById(`tab-${t}`).classList.add('text-gray-400');
+            });
+            document.getElementById(`content-${tab}`).classList.remove('hidden');
+            document.getElementById(`tab-${tab}`).classList.add('tab-active');
+        }
+
+        function openNoteModal() { document.getElementById('modal').classList.remove('hidden'); }
+        function closeModal() { document.getElementById('modal').classList.add('hidden'); }
+
+        function saveSession() {
+            const weight = document.getElementById('weight-input').value;
+            const note = document.getElementById('session-note').value;
+            const history = JSON.parse(localStorage.getItem('gymHistory') || '[]');
+            
+            history.unshift({
+                date: new Date().toLocaleDateString('vi-VN'),
+                timestamp: new Date().getTime(),
+                weight: weight,
+                note: note,
+                type: workouts[new Date().getDay()].name
+            });
+            
+            localStorage.setItem('gymHistory', JSON.stringify(history));
+            localStorage.setItem('curW', weight);
+            location.reload(); // Refresh để cập nhật streak và warning
+        }
+
+        function renderHistory() {
+            const history = JSON.parse(localStorage.getItem('gymHistory') || '[]');
+            document.getElementById('history-container').innerHTML = history.map(h => `
+                <div class="bg-white p-4 rounded-xl mb-3 border-l-4 border-blue-600 shadow-sm">
+                    <div class="flex justify-between font-bold text-xs text-gray-400 mb-1">
+                        <span>${h.date}</span>
+                        <span>${h.weight}KG</span>
+                    </div>
+                    <p class="font-black text-slate-800">${h.type}</p>
+                    <p class="text-sm text-slate-500 italic mt-1">"${h.note}"</p>
+                </div>
+            `).join('');
+            document.getElementById('streak-count').innerText = `🔥 ${history.length} buổi đã tập`;
+        }
+
+        function renderWeeklyDots() {
+            const today = new Date().getDay();
+            const container = document.getElementById('weekly-dots');
+            for(let i=1; i<=7; i++) {
+                const dayIdx = i % 7;
+                const active = dayIdx === today ? 'bg-blue-600 scale-125' : 'bg-gray-200';
+                container.innerHTML += `<div class="h-2 flex-1 ${active} rounded-full"></div>`;
+            }
+        }
+
+        init();
+    </script>
+</body>
+</html>
